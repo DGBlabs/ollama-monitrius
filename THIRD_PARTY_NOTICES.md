@@ -17,7 +17,7 @@ Dependency inventory from the Windows x64 publish audit:
 | System.IO.Ports | 10.0.3 | MIT and third-party notices |
 | System.Management | 10.0.2 | MIT and third-party notices |
 | .NET, Windows Desktop and ASP.NET Core runtime packs | 10.0.16 | MIT and third-party notices |
-| PawnIO.Modules (embedded in LibreHardwareMonitorLib) | 0.1.6 | [LGPL-2.1](https://github.com/namazso/PawnIO.Modules/tree/0.1.6) |
+| PawnIO.Modules (embedded in LibreHardwareMonitorLib) | 0.2.2 | [LGPL-2.1](https://github.com/namazso/PawnIO.Modules/tree/0.2.2) |
 
 The original LibreHardwareMonitor notices include Aga.Controls and PawnIO.Modules. DiskInfoToolkit notices include CrystalDiskInfo. SQLitePCLRaw notices include SQLite and Microsoft Open Technologies acknowledgments. See the original notices for copyright and license terms.
 
