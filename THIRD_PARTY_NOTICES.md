@@ -1,4 +1,4 @@
-# Third-party notices
+﻿# Third-party notices
 
 Ollama Monitrius source code is MIT licensed. Bundled dependencies remain subject to their respective licenses. Preserve the original license and notice files in `licenses/` when redistributing binaries.
 
@@ -14,7 +14,6 @@ Dependency inventory from the Windows x64 publish audit:
 | Microsoft.Data.Sqlite / Core | 11.0.1 | [MIT](https://github.com/dotnet/dotnet/tree/d203efbcc95e6e682202de9bfe890a1bfd20a3f9) |
 | SQLite | 3.53.4 | [Public domain](https://sqlite.org/copyright.html) |
 | SQLitePCLRaw bundle/config/core/provider | 3.0.5 | [Apache-2.0](https://github.com/ericsink/SQLitePCL.raw/tree/ed046114d5a30534e13294d94d78eb73de896ad4) |
-| Mono.Posix.NETStandard | 1.0.0 | [Mono license notices](https://github.com/mono/mono/blob/main/LICENSE) |
 | System.IO.Ports | 10.0.3 | MIT and third-party notices |
 | System.Management | 10.0.2 | MIT and third-party notices |
 | .NET, Windows Desktop and ASP.NET Core runtime packs | 10.0.16 | MIT and third-party notices |
