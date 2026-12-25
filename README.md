@@ -22,8 +22,9 @@ A free, open-source Windows desktop monitor for Ollama, developed by DGB Labs. T
 
 1. Install and start [Ollama](https://ollama.com/).
 2. Download the Windows x64 release and extract the entire archive.
-3. Run `OllamaMonitrius.exe`. Optionally create a desktop shortcut.
-4. Configure your compatible AI client to use the local proxy:
+3. For Ollama CLI, run in PowerShell: `$env:OLLAMA_HOST = "127.0.0.1:11435"`.
+4. Run `OllamaMonitrius.exe`. Optionally create a desktop shortcut.
+5. Configure your compatible AI client to use the local proxy:
 
 | Interface | Base URL |
 | --- | --- |
@@ -33,6 +34,32 @@ A free, open-source Windows desktop monitor for Ollama, developed by DGB Labs. T
 Ollama itself remains on port 11434. If the client requires an API key field for local use, a placeholder such as `ollama` can be used. Only inference requests routed through the monitor proxy contribute to request statistics. Hardware monitoring does not require routing inference through the proxy.
 
 Closing the window hides it in the tray. Choose **Exit** to stop the monitor and its proxy. Ollama continues running independently.
+
+## Quick connection test
+
+Start Ollama and launch `OllamaMonitrius.exe`.
+
+No changes to the default Ollama port are required.
+
+Open PowerShell and check the monitor connection:
+
+```powershell
+Invoke-RestMethod http://127.0.0.1:11435/api/tags
+```
+
+Send a test inference request:
+
+```powershell
+Invoke-RestMethod -Uri "http://127.0.0.1:11435/api/generate" -Method Post -ContentType "application/json" -Body '{"model":"qwen3.5:9b","prompt":"Hello!","stream":false}'
+```
+
+Replace `qwen3.5:9b` with your installed model name.
+
+Open the History tab to verify that the request was recorded.
+
+If the connection fails, make sure Ollama and Ollama Monitrius are running and port 11435 is available.
+
+Hardware monitoring works without changing your AI client settings. To enable inference statistics, configure your client to use the monitor proxy on port 11435.
 
 ## Understanding the metrics
 
