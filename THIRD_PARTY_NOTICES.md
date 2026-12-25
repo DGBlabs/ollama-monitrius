@@ -1,5 +1,7 @@
 ﻿# Third-party notices
 
+**LGPL-2.1 notice:** Ollama Monitrius includes PawnIO.Modules 0.2.2 through LibreHardwareMonitorLib. These modules and their use are covered by the GNU Lesser General Public License, version 2.1. The license text is provided in `licenses/PawnIO-COPYING.txt`. Corresponding source materials and rebuilding instructions are provided with the binary release. See `REBUILD.md`.
+
 Ollama Monitrius source code is MIT licensed. Bundled dependencies remain subject to their respective licenses. Preserve the original license and notice files in `licenses/` when redistributing binaries.
 
 Dependency inventory from the Windows x64 publish audit:
