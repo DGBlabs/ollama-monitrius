@@ -1,0 +1,83 @@
+# Ollama Monitrius
+
+**Monitor your local AI. Understand its performance.**
+
+A free, open-source Windows desktop monitor for Ollama, developed by DGB Labs. Track inference performance, hardware utilization, request history and GPU energy efficiency in one interface.
+
+[Download releases](https://github.com/DGBlabs/ollama-monitrius/releases)
+
+![Live monitoring](screenshots/00-live-monitoring.webp)
+
+## Features
+
+- CPU, GPU, RAM and VRAM monitoring; sensor availability varies by hardware.
+- Loaded model details and estimated context usage.
+- Live estimated generation speed and final prompt/generation throughput when reported by Ollama.
+- Request history, SQLite storage, CSV export and configurable 90-day retention.
+- Performance charts, GPU power and estimated energy efficiency.
+- Integrated local proxy, system tray and optional desktop shortcut.
+- Self-contained Windows x64 distribution; no separate .NET installation required.
+
+## Getting started
+
+1. Install and start [Ollama](https://ollama.com/).
+2. Download the Windows x64 release and extract the entire archive.
+3. Run `OllamaMonitrius.exe`. Optionally create a desktop shortcut.
+4. Configure your compatible AI client to use the local proxy:
+
+| Interface | Base URL |
+| --- | --- |
+| OpenAI-compatible (including Qwen Code) | `http://127.0.0.1:11435/v1` |
+| Native Ollama | `http://127.0.0.1:11435` |
+
+Ollama itself remains on port 11434. If the client requires an API key field for local use, a placeholder such as `ollama` can be used. Only inference requests routed through the monitor proxy contribute to request statistics. Hardware monitoring does not require routing inference through the proxy.
+
+Closing the window hides it in the tray. Choose **Exit** to stop the monitor and its proxy. Ollama continues running independently.
+
+## Understanding the metrics
+
+Live token rates are estimates. Final generation and prompt rates are updated after a request completes, when Ollama supplies the required timing and token counts. Context usage is an estimate, not a direct measurement of KV-cache occupancy. GPU energy figures are estimates based on sampled power and may include other GPU workloads; they do not represent total system electricity consumption.
+
+## Screenshots
+
+### Model details
+![Model details](screenshots/01-model-details.webp)
+
+### Request history
+![Request history](screenshots/02-history.webp)
+
+### Analytics
+![Analytics](screenshots/03-analytics.webp)
+![Hardware charts](screenshots/04-analytics-hardware.webp)
+![Power charts](screenshots/04-analytics-power.webp)
+
+### Energy efficiency
+![Energy efficiency](screenshots/05-efficiency.webp)
+
+## Requirements and limitations
+
+- Windows x64 and a running Ollama installation.
+- Administrator privileges are not required for basic operation (tested on the developer's Windows 11 PC).
+- PawnIO is optional. Installing it from [pawnio.eu](https://pawnio.eu/) may enable additional hardware sensors. Availability depends on hardware, drivers and system configuration.
+- Other inference engines are not currently supported directly. Not all GPU configurations or Windows versions have been tested.
+- Windows may display a SmartScreen warning for an unsigned downloaded executable.
+
+## Local data
+
+The monitor database is stored in `%LOCALAPPDATA%\OllamaMonitor\Data\monitor.db`. Keep this database private if it contains sensitive usage metadata. Moving the executable may require recreating its desktop shortcut.
+
+## Build from source
+
+With the .NET 10 SDK installed, run from the repository root:
+
+```powershell
+dotnet publish .\OllamaMonitor\OllamaMonitor.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:PublishTrimmed=false -o .\Release
+```
+
+## License and support
+
+The project's own code is licensed under [MIT](LICENSE). Third-party components retain their own licenses; see [Third-party notices](THIRD_PARTY_NOTICES.md) and the `licenses/` directory.
+
+Voluntary support: [Ko-fi — DGB Labs](https://ko-fi.com/dgb_labs). No payment is required to use the software.
+
+Ollama Monitrius is an independent project and is not affiliated with or endorsed by Ollama.
