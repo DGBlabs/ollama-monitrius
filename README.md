@@ -4,9 +4,9 @@
 
 A free, open-source Windows desktop monitor for Ollama, developed by DGB Labs. Track inference performance, hardware utilization, request history and GPU energy efficiency in one interface.
 
-[![Download for Windows x64](https://img.shields.io/badge/Download-Windows_x64-238636?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/DGBlabs/ollama-monitrius/releases/download/v1.0.0/OllamaMonitrius-v1.0.0-win-x64.zip)
+[![Download for Windows x64](https://img.shields.io/badge/Download-Windows_x64-238636?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/DGBlabs/ollama-monitrius/releases/download/v1.0.1/OllamaMonitrius-v1.0.1-win-x64.zip)
 
-Version 1.0.0 · 85.92 MiB · Free & Open Source
+Version 1.0.1 · 131.39 MiB · Free & Open Source
 
 [View all releases](https://github.com/DGBlabs/ollama-monitrius/releases)
 
