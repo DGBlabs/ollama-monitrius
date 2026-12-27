@@ -89,10 +89,12 @@ Live token rates are estimates. Final generation and prompt rates are updated af
 ### Analytics
 ![Analytics](screenshots/03-analytics.webp)
 ![Hardware charts](screenshots/04-analytics-hardware.webp)
-![Power charts](screenshots/04-analytics-power.webp)
 
 ### Energy efficiency
 ![Energy efficiency](screenshots/05-efficiency.webp)
+
+### Proxy management
+![Proxy management](screenshots/06-proxy.webp)
 
 ## Requirements and limitations
 
