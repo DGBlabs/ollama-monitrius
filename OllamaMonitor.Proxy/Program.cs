@@ -1,7 +1,6 @@
-﻿
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.Net;
-using System.Text;
+using System.IO.Compression;
 using System.Text.Json;
 
 await using var standalone = ProxyHost.Create(args);
@@ -13,7 +12,7 @@ public static class ProxyHost
     {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { Args = args, ContentRootPath = AppContext.BaseDirectory, ApplicationName = typeof(ProxyHost).Assembly.GetName().Name });
 
-        builder.WebHost.UseUrls("http://127.0.0.1:11435");
+        var connectionSettings = ConnectionSettings.Load(); builder.WebHost.UseUrls(connectionSettings.ProxyUrl);
         builder.Logging.ClearProviders();
         builder.Logging.AddSimpleConsole();
 
@@ -28,7 +27,7 @@ public static class ProxyHost
             AutomaticDecompression = DecompressionMethods.None
         })
         {
-            BaseAddress = new Uri("http://127.0.0.1:11434"),
+            BaseAddress = new Uri(connectionSettings.OllamaUrl),
             Timeout = Timeout.InfiniteTimeSpan
         };
 
@@ -44,26 +43,23 @@ public static class ProxyHost
                 return Results.Json(stats with { });
         });
 
-        app.MapGet("/monitor/health", () =>
+        var shutdownGate = new ProxyShutdownGate(); app.MapGet("/monitor/health", () =>
             Results.Json(new
             {
-                status = "online",
-                upstream = "127.0.0.1:11434",
-                version = "0.2.1"
+                status = shutdownGate.GetState().Draining ? "draining" : "online", active_forwarded_requests = shutdownGate.GetState().Active,
+                upstream = new Uri(connectionSettings.OllamaUrl).Authority,
+                product = "OllamaMonitrius.Proxy", process_id = Environment.ProcessId, started_at = System.Diagnostics.Process.GetCurrentProcess().StartTime.ToUniversalTime(), version = typeof(ProxyHost).Assembly.GetName().Version?.ToString(3) ?? "unknown"
             }));
 
         app.MapFallback("/{**path}", async context =>
         {
-            var cancellation = context.RequestAborted;
+            if (!shutdownGate.TryEnter()) { context.Response.StatusCode = 503; context.Response.Headers["Retry-After"] = "5"; await context.Response.WriteAsync("Proxy is shutting down"); return; } try { var cancellation = context.RequestAborted;
 
             var path = context.Request.Path.ToString()
                 + context.Request.QueryString;
 
-            var isGeneration =
-                context.Request.Path == "/api/chat" ||
-                context.Request.Path == "/api/generate" ||
-                context.Request.Path == "/v1/chat/completions" ||
-                context.Request.Path == "/v1/completions";
+            bool isGeneration = false;
+            var metrics = new ProxyMetricsCollector();
 
             var timer = Stopwatch.StartNew();
 
@@ -74,31 +70,34 @@ public static class ProxyHost
                 StartedAt = DateTimeOffset.Now
             };
 
-            if (isGeneration)
-            {
-                lock (statsLock)
-                    stats = current; live.Start(current);
-            }
-
             try
             {
+                var prepared = await ProxyTransport.PrepareAsync(
+                    context.Request, cancellation);
+                isGeneration = prepared.Info.IsGeneration;
+                current.Model = prepared.Info.Model;
+                app.Logger.LogInformation("API: {Endpoint}, Model: {Model}, Stream: {Stream}, IncludeUsage: {Usage}, InjectedUsage: {Injected}", current.Endpoint, current.Model, prepared.Info.Streaming, prepared.Info.IncludeUsage, prepared.HideInjectedUsage);
+
+                if (isGeneration)
+                {
+                    lock (statsLock)
+                        stats = current;
+                    live.Start(current);
+                }
+
                 using var request = new HttpRequestMessage(
                     new HttpMethod(context.Request.Method),
-                    new Uri("http://127.0.0.1:11434" + path));
-
-                if (context.Request.ContentLength > 0 ||
-                    context.Request.Headers.ContainsKey("Transfer-Encoding") ||
-                    context.Request.Method == "POST" ||
-                    context.Request.Method == "PUT" ||
-                    context.Request.Method == "PATCH")
+                    new Uri(connectionSettings.OllamaUrl + path))
                 {
-                    request.Content = new StreamContent(
-                        context.Request.Body);
-                }
+                    Content = prepared.Content
+                };
 
                 foreach (var header in context.Request.Headers)
                 {
-                    if (SkipHeader(header.Key))
+                    if (SkipHeader(header.Key) ||
+                        header.Key.Equals("Content-Length", StringComparison.OrdinalIgnoreCase) ||
+                        IsConnectionHeader(context.Request.Headers["Connection"], header.Key) ||
+                        (isGeneration && header.Key.Equals("Accept-Encoding", StringComparison.OrdinalIgnoreCase)))
                         continue;
 
                     if (!request.Headers.TryAddWithoutValidation(
@@ -109,94 +108,96 @@ public static class ProxyHost
                     }
                 }
 
+                if (request.Content is StreamContent && context.Request.ContentLength is long length)
+                    request.Content.Headers.ContentLength = length;
+
+                // Request identity encoding for inference inspection.
+                if (isGeneration)
+                    request.Headers.AcceptEncoding.ParseAdd("identity");
+
                 using var response = await client.SendAsync(
                     request,
                     HttpCompletionOption.ResponseHeadersRead,
                     cancellation);
 
-                context.Response.StatusCode = (int)response.StatusCode;
+                string mediaType = response.Content.Headers.ContentType?.MediaType ?? "";
+                app.Logger.LogInformation("Response: {MediaType}, HTTP: {Status}", mediaType, (int)response.StatusCode);
+                bool filter = prepared.HideInjectedUsage &&
+                    mediaType.Contains("event-stream", StringComparison.OrdinalIgnoreCase);
+                var encodings = response.Content.Headers.ContentEncoding
+                    .Where(e => !e.Equals("identity", StringComparison.OrdinalIgnoreCase))
+                    .ToArray();
 
-                foreach (var header in response.Headers)
+                await using var upstream = await response.Content.ReadAsStreamAsync(cancellation);
+                Stream decoded = upstream;
+                try
                 {
-                    if (!SkipHeader(header.Key))
-                        context.Response.Headers[header.Key] =
-                            header.Value.ToArray();
-                }
-
-                foreach (var header in response.Content.Headers)
-                {
-                    if (!SkipHeader(header.Key))
-                        context.Response.Headers[header.Key] =
-                            header.Value.ToArray();
-                }
-
-                await using var stream =
-                    await response.Content.ReadAsStreamAsync(cancellation);
-
-                var buffer = new byte[8192];
-
-                using var pending = new MemoryStream();
-
-                var mediaType =
-                    response.Content.Headers.ContentType?.MediaType ?? "";
-
-                var inspect =
-                    isGeneration &&
-                    (mediaType.Contains("json") ||
-                     mediaType.Contains("event-stream")) &&
-                    response.Content.Headers.ContentEncoding.Count == 0;
-
-                int read;
-
-                while ((read = await stream.ReadAsync(
-                    buffer.AsMemory(), cancellation)) > 0)
-                {
-                    await context.Response.Body.WriteAsync(
-                        buffer.AsMemory(0, read), cancellation);
-
-                    await context.Response.Body.FlushAsync(cancellation);
-
-                    if (!inspect)
-                        continue;
-
-                    for (int i = 0; i < read; i++)
+                    // Ollama normally respects identity. If it returns a compressed
+                    // SSE response anyway, decode it before removing injected usage.
+                    if (filter)
                     {
-                        if (buffer[i] == 10)
+                        foreach (var encoding in encodings.Reverse())
                         {
-                            ParseMetrics(
-                                Encoding.UTF8.GetString(pending.ToArray()),
-                                current, mediaType.Contains("event-stream") || mediaType.Contains("ndjson"));
-
-                            pending.SetLength(0);
-                        }
-                        else
-                        {
-                            pending.WriteByte(buffer[i]);
-                        }
-
-                        if (pending.Length > 4 * 1024 * 1024)
-                        {
-                            pending.SetLength(0);
-                            inspect = false;
-                            break;
+                            decoded = encoding.ToLowerInvariant() switch
+                            {
+                                "gzip" => new GZipStream(decoded, CompressionMode.Decompress),
+                                "deflate" => new ZLibStream(decoded, CompressionMode.Decompress),
+                                "br" => new BrotliStream(decoded, CompressionMode.Decompress),
+                                _ => throw new InvalidDataException("Unsupported SSE content encoding")
+                            };
                         }
                     }
 
+                    context.Response.StatusCode = (int)response.StatusCode;
+                    foreach (var header in response.Headers.Concat(response.Content.Headers))
+                    {
+                        if (SkipHeader(header.Key) ||
+                            IsConnectionHeader(response.Headers.TryGetValues("Connection", out var connections)
+                                ? connections : Array.Empty<string>(), header.Key))
+                            continue;
+
+                        if (filter && (header.Key.Equals("Content-Length", StringComparison.OrdinalIgnoreCase) ||
+                            header.Key.Equals("Content-Encoding", StringComparison.OrdinalIgnoreCase) ||
+                            header.Key.Equals("Content-MD5", StringComparison.OrdinalIgnoreCase) ||
+                            header.Key.Equals("Digest", StringComparison.OrdinalIgnoreCase) ||
+                            header.Key.Equals("Content-Digest", StringComparison.OrdinalIgnoreCase) ||
+                            header.Key.Equals("ETag", StringComparison.OrdinalIgnoreCase)))
+                            continue;
+
+                        context.Response.Headers[header.Key] = header.Value.ToArray();
+                    }
+
+                    bool inspect = isGeneration && response.IsSuccessStatusCode &&
+                        (mediaType.Contains("json", StringComparison.OrdinalIgnoreCase) ||
+                         mediaType.Contains("event-stream", StringComparison.OrdinalIgnoreCase)) &&
+                        (encodings.Length == 0 || filter);
+
+                    await ProxyTransport.CopyAsync(decoded, context.Response.Body,
+                        mediaType, inspect, filter,
+                        (root, streaming) => ObserveMetrics(root, streaming),
+                        cancellation);
+                }
+                finally
+                {
+                    if (!ReferenceEquals(decoded, upstream))
+                        await decoded.DisposeAsync();
+                }
+
+                void ObserveMetrics(JsonElement root, bool streaming)
+                {
+                    if (streaming) live.Observe(current, root);
                     lock (statsLock)
                     {
-                        if (ReferenceEquals(stats, current))
-                        {
-                            current.ElapsedSeconds =
-                                timer.Elapsed.TotalSeconds;
-                        }
+                        metrics.Observe(root);
+                        current.Model = metrics.Model ?? current.Model;
+                        current.PromptTokens = metrics.PromptTokens.Value ?? 0;
+                        current.OutputTokens = metrics.OutputTokens.Value ?? 0;
+                        current.TotalTokens = metrics.TotalTokens.Value ?? 0;
+                        current.CachedTokens = metrics.CachedTokens.Value ?? 0;
+                        current.PromptTokensPerSecond = metrics.PromptSpeed.Value;
+                        current.GenerationTokensPerSecond = metrics.GenerationSpeed.Value;
+                        current.ElapsedSeconds = timer.Elapsed.TotalSeconds;
                     }
-                }
-
-                if (inspect && pending.Length > 0)
-                {
-                    ParseMetrics(
-                        Encoding.UTF8.GetString(pending.ToArray()),
-                        current, mediaType.Contains("event-stream") || mediaType.Contains("ndjson"));
                 }
 
                 lock (statsLock)
@@ -222,8 +223,9 @@ public static class ProxyHost
                     current.CompletedAt = DateTimeOffset.Now;
                 }
             }
-            catch (Exception)
+            catch (Exception ex)
             {
+                app.Logger.LogWarning(ex, "Proxy request failed: {Endpoint}", current.Endpoint);
                 lock (statsLock)
                 {
                     current.Status = "Upstream error";
@@ -250,167 +252,26 @@ public static class ProxyHost
             {
                 if (isGeneration)
                 {
-                    live.Finish(current); try { database.SaveRequest(current with { }); }
+                    RequestStats snapshot;
+                    lock (statsLock)
+                    {
+                        live.Finish(current);
+                        snapshot = current with { };
+                    }
+                    try { database.SaveRequest(snapshot); }
                     catch (Exception ex) { app.Logger.LogError(ex, "Database write failed"); }
                 }
             }
-        });
+        } finally { shutdownGate.Exit(); } });
 
         MonitorAnalytics.Register(app); MonitorEfficiency.Register(app); app.Services.GetRequiredService<RetentionSettings>().Register(app);
 
           app.MapGet("/monitor/hardware/current", (HardwareLogger hardware) => Results.Json(hardware.GetCurrent()));
-        return app;
+        app.Lifetime.ApplicationStarted.Register(() => { _ = ProxyControlChannel.RunAsync(shutdownGate, app.Lifetime, app.Logger); }); return app;
 
-        void ParseMetrics(string line, RequestStats target, bool isStreaming)
-        {
-            line = line.Trim();
-
-            if (line.StartsWith("data:"))
-                line = line[5..].Trim();
-
-            if (!line.StartsWith("{"))
-                return;
-
-            try
-            {
-                using var document = JsonDocument.Parse(line);
-
-                var root = document.RootElement; if (isStreaming) live.Observe(target, root);
-
-                lock (statsLock)
-                {
-                    if (root.TryGetProperty("model", out var model)
-                        && model.ValueKind == JsonValueKind.String)
-                    {
-                        target.Model = model.GetString();
-                    }
-
-                    // Native Ollama API: token counts.
-
-                    if (root.TryGetProperty(
-                            "prompt_eval_count", out var prompt)
-                        && prompt.TryGetInt64(out var promptCount))
-                    {
-                        target.PromptTokens = promptCount;
-                    }
-
-                    if (root.TryGetProperty(
-                            "eval_count", out var output)
-                        && output.TryGetInt64(out var outputCount))
-                    {
-                        target.OutputTokens = outputCount;
-                    }
-
-                    // Native Ollama API: cached tokens.
-
-                    if (root.TryGetProperty(
-                            "prompt_eval_cached_count", out var cached)
-                        && cached.TryGetInt64(out var cachedCount))
-                    {
-                        target.CachedTokens = cachedCount;
-                    }
-
-                    // Native Ollama API: prompt speed.
-
-                    if (root.TryGetProperty(
-                            "prompt_eval_duration", out var pd)
-                        && pd.TryGetDouble(out var promptDuration)
-                        && promptDuration > 0)
-                    {
-                        target.PromptTokensPerSecond =
-                            target.PromptTokens * 1e9 / promptDuration;
-                    }
-
-                    // Native Ollama API: generation speed.
-
-                    if (root.TryGetProperty(
-                            "eval_duration", out var ed)
-                        && ed.TryGetDouble(out var evalDuration)
-                        && evalDuration > 0)
-                    {
-                        target.GenerationTokensPerSecond =
-                            target.OutputTokens * 1e9 / evalDuration;
-                    }
-
-                    // OpenAI-compatible API: token counts.
-
-                    if (root.TryGetProperty("usage", out var usage)
-                        && usage.ValueKind == JsonValueKind.Object)
-                    {
-                        if (usage.TryGetProperty(
-                                "prompt_tokens", out var pt)
-                            && pt.TryGetInt64(out var p))
-                        {
-                            target.PromptTokens = p;
-                        }
-
-                        if (usage.TryGetProperty(
-                                "completion_tokens", out var ct)
-                            && ct.TryGetInt64(out var c))
-                        {
-                            target.OutputTokens = c;
-                        }
-
-                        if (usage.TryGetProperty(
-                                "total_tokens", out var tt)
-                            && tt.TryGetInt64(out var total))
-                        {
-                            target.TotalTokens = total;
-                        }
-
-                        if (usage.TryGetProperty(
-                                "prompt_tokens_details", out var details)
-                            && details.ValueKind == JsonValueKind.Object)
-                        {
-                            if (details.TryGetProperty(
-                                    "cached_tokens", out var cache)
-                                && cache.TryGetInt64(out var cacheCount))
-                            {
-                                target.CachedTokens = cacheCount;
-                            }
-                        }
-                    }
-
-                    // OpenAI-compatible API: exact timing metrics.
-
-                    if (root.TryGetProperty(
-                            "timings", out var timings)
-                        && timings.ValueKind == JsonValueKind.Object)
-                    {
-                        if (timings.TryGetProperty(
-                                "prompt_per_second", out var pps)
-                            && pps.TryGetDouble(out var promptSpeed))
-                        {
-                            target.PromptTokensPerSecond = promptSpeed;
-                        }
-
-                        if (timings.TryGetProperty(
-                                "predicted_per_second", out var gps)
-                            && gps.TryGetDouble(out var generationSpeed))
-                        {
-                            target.GenerationTokensPerSecond =
-                                generationSpeed;
-                        }
-                    }
-
-                    // Total tokens fallback.
-
-                    if (target.TotalTokens == 0)
-                    {
-                        target.TotalTokens =
-                            target.PromptTokens + target.OutputTokens;
-                    }
-                }
-            }
-            catch (JsonException)
-            {
-                // Ignore invalid or incomplete JSON events.
-            }
-            catch (InvalidOperationException)
-            {
-                // Ignore unexpected metric types.
-            }
-        }
+        static bool IsConnectionHeader(IEnumerable<string> values, string name)
+            => values.SelectMany(value => value.Split(','))
+                .Any(value => value.Trim().Equals(name, StringComparison.OrdinalIgnoreCase));
 
         static bool SkipHeader(string name)
         {
@@ -465,24 +326,3 @@ public sealed record RequestStats
 
     public DateTimeOffset? CompletedAt { get; set; }
 }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-

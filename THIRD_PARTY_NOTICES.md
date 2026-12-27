@@ -1,4 +1,4 @@
-﻿# Third-party notices
+# Third-party notices
 
 **LGPL-2.1 notice:** Ollama Monitrius includes PawnIO.Modules 0.2.2 through LibreHardwareMonitorLib. These modules and their use are covered by the GNU Lesser General Public License, version 2.1. The license text is provided in `licenses/PawnIO-COPYING.txt`. Corresponding source materials and rebuilding instructions are provided with the binary release. See `REBUILD.md`.
 
@@ -17,6 +17,7 @@ Dependency inventory from the Windows x64 publish audit:
 | SQLite | 3.53.4 | [Public domain](https://sqlite.org/copyright.html) |
 | SQLitePCLRaw bundle/config/core/provider | 3.0.5 | [Apache-2.0](https://github.com/ericsink/SQLitePCL.raw/tree/ed046114d5a30534e13294d94d78eb73de896ad4) |
 | System.IO.Ports | 10.0.3 | MIT and third-party notices |
+| System.CodeDom | 10.0.2 | MIT and third-party notices |
 | System.Management | 10.0.2 | MIT and third-party notices |
 | .NET, Windows Desktop and ASP.NET Core runtime packs | 10.0.16 | MIT and third-party notices |
 | PawnIO.Modules (embedded in LibreHardwareMonitorLib) | 0.2.2 | [LGPL-2.1](https://github.com/namazso/PawnIO.Modules/tree/0.2.2) |
@@ -26,3 +27,5 @@ The original LibreHardwareMonitor notices include Aga.Controls and PawnIO.Module
 PawnIO driver installation is optional and is not intentionally included in this distribution. Embedded PawnIO modules are distinct from the driver. Their LGPL obligations still apply.
 
 The linked upstream revisions identify source locations; they do not replace any applicable corresponding-source or relinking obligations. Consult the release's accompanying source materials and original licenses.
+
+Mono.Posix.NETStandard runtime assets are excluded from the Windows x64 distribution.

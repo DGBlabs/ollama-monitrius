@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Linq;
 using System.Net.Http;
 using System.Text;
@@ -17,7 +17,6 @@ public partial class MainWindow : Window
 
     private readonly HttpClient _http = new()
     {
-        BaseAddress = new Uri("http://127.0.0.1:11434"),
         Timeout = TimeSpan.FromSeconds(2)
     };
 
@@ -40,7 +39,7 @@ public partial class MainWindow : Window
 
     public MainWindow()
     {
-        InitializeComponent(); InitializeAnalytics(); InitializeEfficiency(); InitializeLive(); InitializeRetention();
+        InitializeComponent(); InitializeAnalytics(); InitializeEfficiency(); InitializeLive(); InitializeRetention(); InitializeProxy();
 
         Loaded += OnLoaded;
         Closed += OnClosed;
@@ -92,9 +91,9 @@ public partial class MainWindow : Window
 
         try
         {
-            if (MainTabs.SelectedIndex != 0)
+            await RefreshProxyHeaderAsync(); if (MainTabs.SelectedIndex != 0)
             {
-                await UpdateOllamaAsync(statusOnly: true);
+                await UpdateOllamaAsync(statusOnly: true); await RefreshProxyAsync();
                 return;
             }
 
@@ -150,7 +149,7 @@ public partial class MainWindow : Window
         try
         {
             var response = await _http.GetStringAsync(
-                "/api/ps");
+                $"{ConnectionContext.Current.OllamaUrl}/api/ps");
 
             using var json = JsonDocument.Parse(response);
 
@@ -242,7 +241,7 @@ public partial class MainWindow : Window
         try
         {
             var response = await _http.GetStringAsync(
-                "http://127.0.0.1:11435/monitor/stats");
+                $"{ConnectionContext.Current.ProxyUrl}/monitor/stats");
 
             using var json = JsonDocument.Parse(response);
 
@@ -279,13 +278,13 @@ public partial class MainWindow : Window
             var prompt = ReadDouble(
                 root, "promptTokensPerSecond");
 
-            GenerationSpeed.Text = generation.HasValue
+            GenerationSpeed.Text = generation.HasValue && generation.Value > 0 && output > 1
                 ? $"{generation.Value:F2} tok/s"
-                : "-- tok/s";
+                : "N/A";
 
-            PromptSpeed.Text = prompt.HasValue
+            PromptSpeed.Text = prompt.HasValue && prompt.Value > 0
                 ? $"{prompt.Value:F2} tok/s"
-                : "-- tok/s";
+                : "N/A";
 
             GenerationSpeed.ToolTip =
                 $"Status: {status}\n" +
@@ -299,6 +298,8 @@ public partial class MainWindow : Window
                 $"Input tokens: {input:N0}\n" +
                 $"Cached tokens: {cached:N0}\n" +
                 "Speed reported by Ollama";
+
+            await RefreshMeasuredSpeedAsync(GenerationSpeed.Text == "N/A", PromptSpeed.Text == "N/A");
 
             if (status == "Processing")
             {
@@ -430,7 +431,7 @@ public partial class MainWindow : Window
     {
         var model = _loadedModel;
 
-        if (string.IsNullOrEmpty(model) || _unloading)
+        if (_connectionChanging || string.IsNullOrEmpty(model) || _unloading)
             return;
 
         var confirmation = MessageBox.Show(
@@ -439,7 +440,7 @@ public partial class MainWindow : Window
             MessageBoxButton.YesNo,
             MessageBoxImage.Warning);
 
-        if (confirmation != MessageBoxResult.Yes)
+        if (_connectionChanging || confirmation != MessageBoxResult.Yes)
             return;
 
         _unloading = true;
@@ -460,7 +461,7 @@ public partial class MainWindow : Window
                 "application/json");
 
             using var response = await _http.PostAsync(
-                "/api/generate", content);
+                $"{ConnectionContext.Current.OllamaUrl}/api/generate", content);
 
             response.EnsureSuccessStatusCode();
 
@@ -523,12 +524,3 @@ public partial class MainWindow : Window
         
     }
 }
-
-
-
-
-
-
-
-
-

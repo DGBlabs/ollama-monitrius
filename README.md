@@ -19,7 +19,7 @@ Version 1.0.0 · 85.92 MiB · Free & Open Source
 - Live estimated generation speed and final prompt/generation throughput when reported by Ollama.
 - Request history, SQLite storage, CSV export and configurable 90-day retention.
 - Performance charts, GPU power and estimated energy efficiency.
-- Integrated local proxy, system tray and optional desktop shortcut.
+- Independent local proxy with Start, Stop, Restart and Force Restart controls, configurable ports and optional Windows startup.
 - Self-contained Windows x64 distribution; no separate .NET installation required.
 
 ## Getting started
@@ -35,9 +35,18 @@ Version 1.0.0 · 85.92 MiB · Free & Open Source
 | OpenAI-compatible (including Qwen Code) | `http://127.0.0.1:11435/v1` |
 | Native Ollama | `http://127.0.0.1:11435` |
 
-Ollama itself remains on port 11434. If the client requires an API key field for local use, a placeholder such as `ollama` can be used. Only inference requests routed through the monitor proxy contribute to request statistics. Hardware monitoring does not require routing inference through the proxy.
+By default, Ollama uses port 11434 and the proxy uses port 11435. Both connection ports can be configured in the Proxy tab. If the client requires an API key field for local use, a placeholder such as `ollama` can be used. Only inference requests routed through the monitor proxy contribute to request statistics. Hardware monitoring does not require routing inference through the proxy.
 
-Closing the window hides it in the tray. Choose **Exit** to stop the monitor and its proxy. Ollama continues running independently.
+Closing the window hides it in the tray. Choose **Exit** to close the monitor interface. The proxy and Ollama continue running independently. Keep both executable files in the same directory.
+
+## Proxy management
+
+- Start, Stop and Restart the independent proxy from the Proxy tab.
+- Graceful shutdown waits for active requests to finish. New requests may fail during shutdown or restart.
+- Force Restart interrupts active requests and should only be used when necessary.
+- Configure connection ports and copy the API URL.
+- Optionally start the proxy with Windows. Manage startup permissions through Windows Startup Apps.
+- View proxy process ID, uptime, CPU and memory usage.
 
 ## Quick connection test
 
@@ -99,11 +108,7 @@ The monitor database is stored in `%LOCALAPPDATA%\OllamaMonitor\Data\monitor.db`
 
 ## Build from source
 
-With the .NET 10 SDK installed, run from the repository root:
-
-```powershell
-dotnet publish .\OllamaMonitor\OllamaMonitor.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:PublishTrimmed=false -o .\Release
-```
+See [REBUILD.md](REBUILD.md) for complete instructions to build both self-contained Windows x64 executables and rebuild third-party components.
 
 ## License and support
 

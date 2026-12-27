@@ -14,6 +14,8 @@ namespace OllamaMonitor;
 
 public partial class MainWindow
 {
+    private TextBlock? _lastMeasuredGeneration;
+    private DateTime _lastMeasuredRefreshUtc;
     private bool _liveInitialized;
     private bool _liveBusy;
 
@@ -138,7 +140,7 @@ public partial class MainWindow
             TextWrapping = TextWrapping.Wrap
         };
 
-        content.Children.Add(_liveNote);
+        content.Children.Add(_liveNote); _lastMeasuredGeneration = new TextBlock { Text = "Last measured generation: N/A", Foreground = _liveNote.Foreground, FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0) }; content.Children.Add(_lastMeasuredGeneration);
 
         var panel = new Border
         {
@@ -279,7 +281,7 @@ public partial class MainWindow
 
     private async Task RefreshLiveAsync()
     {
-        if (_liveBusy || !CanRefreshLive())
+        if (_connectionChanging || _liveBusy || !CanRefreshLive())
             return;
 
         _liveBusy = true;
@@ -348,6 +350,7 @@ public partial class MainWindow
             else
             {
                 ShowLiveIdle(data);
+            await RefreshLastMeasuredAsync();
             }
         }
         catch (Exception ex)
@@ -510,4 +513,5 @@ public partial class MainWindow
                 "Waiting for a new generation request.";
         }
     }
+    private async Task RefreshLastMeasuredAsync() { if (_lastMeasuredGeneration == null || _closing || (DateTime.UtcNow - _lastMeasuredRefreshUtc).TotalSeconds < 5) return; _lastMeasuredRefreshUtc = DateTime.UtcNow; try { using var json = await GetAnalyticsJsonAsync("/monitor/last-measured"); var data = json.RootElement; var speed = LiveNumber(data, "generation_speed"); _lastMeasuredGeneration.Text = speed > 0 ? $"Last measured generation: {LiveString(data, "model")} | {LiveFormat(speed, "F2", " tok/s")} | {LocalTimestamp(data, "completed_at")}" : "Last measured generation: N/A"; } catch { _lastMeasuredGeneration.Text = "Last measured generation: N/A"; } }
 }

@@ -18,7 +18,7 @@ public partial class MainWindow
         }
 
         var response = await _http.GetStringAsync(
-            "http://127.0.0.1:11435/monitor/hardware/current");
+            $"{ConnectionContext.Current.ProxyUrl}/monitor/hardware/current");
 
         using var document = JsonDocument.Parse(response);
 
@@ -56,7 +56,7 @@ public partial class MainWindow
             cpuLoad ?? 0, 0, 100);
 
         CpuDetails.Text =
-            $"Temperature: {HardwareFormat(cpuTemp, "°C")} | " +
+            $"Temperature: {HardwareFormat(cpuTemp, "В°C")} | " +
             $"Max clock: {HardwareFormat(cpuClock, "MHz", "F0")}";
 
         var gpuLoad = ReadDouble(root, "gpuLoad");
@@ -70,7 +70,7 @@ public partial class MainWindow
             gpuLoad ?? 0, 0, 100);
 
         GpuDetails.Text =
-            $"Temp: {HardwareFormat(gpuTemp, "°C")} | " +
+            $"Temp: {HardwareFormat(gpuTemp, "В°C")} | " +
             $"Power: {HardwareFormat(gpuPower, "W")} | " +
             $"Clock: {HardwareFormat(gpuClock, "MHz", "F0")}";
 

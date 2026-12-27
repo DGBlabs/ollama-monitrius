@@ -111,10 +111,10 @@ public partial class MainWindow
 
     private async Task RefreshRetentionAsync()
     {
-        if (_retentionBusy || _closing)
+        if (_connectionChanging || _retentionBusy || _closing)
             return;
 
-        _retentionBusy = true;
+        if (_connectionChanging) return; _retentionBusy = true;
         _retentionButton.IsEnabled = false;
 
         try
@@ -142,7 +142,7 @@ public partial class MainWindow
 
     private async Task ToggleRetentionAsync()
     {
-        if (_retentionBusy || _closing)
+        if (_connectionChanging || _retentionBusy || _closing)
             return;
 
         if (_retentionEnabled is null)
@@ -171,7 +171,7 @@ public partial class MainWindow
                 return;
         }
 
-        _retentionBusy = true;
+        if (_connectionChanging) return; _retentionBusy = true;
         _retentionButton.IsEnabled = false;
         _retentionButton.Content = "Saving...";
 
@@ -190,7 +190,7 @@ public partial class MainWindow
 
             using var response =
                 await _analyticsHttp.PostAsync(
-                    "/monitor/retention",
+                    $"{ConnectionContext.Current.ProxyUrl}/monitor/retention",
                     content);
 
             response.EnsureSuccessStatusCode();

@@ -9,7 +9,7 @@ public partial class MainWindow
 {
     private DispatcherTimer? _autoRefreshTimer;
 
-    private bool _autoRefreshBusy;
+    private bool _autoRefreshBusy; private bool _connectionChanging;
 
     private DateTime _lastHistoryRefresh =
         DateTime.MinValue;
@@ -41,7 +41,7 @@ public partial class MainWindow
 
     private bool CanRefreshVisibleWindow()
     {
-        return !_closing &&
+        return !_connectionChanging && !_closing &&
                IsVisible &&
                WindowState != WindowState.Minimized;
     }

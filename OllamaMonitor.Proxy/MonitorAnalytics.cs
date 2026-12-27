@@ -1,4 +1,4 @@
-﻿
+
 using Microsoft.Data.Sqlite;
 using System.Globalization;
 using System.Text;
@@ -79,7 +79,7 @@ public static class MonitorAnalytics
                         WHEN status = 'Completed'
                         AND prompt_speed > 0
                         THEN prompt_speed END), 2)
-                        AS avg_prompt_speed,
+                        AS avg_prompt_speed, ROUND(AVG(CASE WHEN status = 'Completed' AND prompt_speed > 0 AND cached_tokens = 0 THEN prompt_speed END), 2) AS avg_prompt_speed_uncached, ROUND(AVG(CASE WHEN status = 'Completed' AND prompt_speed > 0 AND cached_tokens > 0 THEN prompt_speed END), 2) AS avg_prompt_speed_cached, COUNT(CASE WHEN status = 'Completed' AND generation_speed > 0 THEN 1 END) AS generation_speed_samples, ROUND(AVG(CASE WHEN status = 'Completed' AND elapsed_seconds > 0 AND output_tokens > 0 THEN 1.0 * output_tokens / elapsed_seconds END), 2) AS avg_end_to_end_speed,
 
                     ROUND(100.0 *
                         COUNT(CASE WHEN status = 'Completed'
@@ -162,6 +162,8 @@ public static class MonitorAnalytics
                 WHERE timestamp >= $since;
                 """, hours, null, null).FirstOrDefault());
         });
+
+        app.MapGet("/monitor/last-measured", (string? model) => Results.Json(Query("SELECT * FROM requests WHERE status = 'Completed' AND output_tokens > 1 AND generation_speed > 0 AND ($model IS NULL OR model = $model) ORDER BY completed_at DESC, id DESC LIMIT 1", null, 1, model).FirstOrDefault()));
 
         app.MapGet("/monitor/models", () =>
         {
@@ -372,5 +374,3 @@ public static class MonitorAnalytics
         return "\"" + value.Replace("\"", "\"\"") + "\"";
     }
 }
-
-

@@ -1,0 +1,1 @@
+﻿namespace OllamaMonitor; internal static class ConnectionContext { private static ConnectionSettings _current = ConnectionSettings.Load(); public static ConnectionSettings Current => System.Threading.Volatile.Read(ref _current); public static void Apply(ConnectionSettings settings) { settings.Validate(); System.Threading.Volatile.Write(ref _current, settings); } }

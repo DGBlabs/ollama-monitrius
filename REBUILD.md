@@ -99,14 +99,20 @@ Preserve all other project settings and dependencies.
 dotnet build ".\ollama-monitrius\OllamaMonitor\OllamaMonitor.csproj" -c Release -p:Platform=x64 -p:PlatformTarget=x64
 ```
 
-## 7. Publish a self-contained executable
+## 7. Publish self-contained executables
 
 ```powershell
 
 dotnet publish ".\ollama-monitrius\OllamaMonitor\OllamaMonitor.csproj" -c Release -r win-x64 --self-contained true -p:Platform=x64 -p:PlatformTarget=x64 -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:PublishTrimmed=false -p:DebugType=None -p:DebugSymbols=false -o ".\publish"
 ```
 
-The resulting OllamaMonitrius.exe can be found in the publish directory.
+Publish the standalone proxy separately:
+
+```powershell
+dotnet publish ".\ollama-monitrius\OllamaMonitor.Proxy\OllamaMonitor.Proxy.csproj" -c Release -r win-x64 --self-contained true -p:Platform=x64 -p:PlatformTarget=x64 -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:PublishTrimmed=false -p:DebugType=None -p:DebugSymbols=false -o ".\publish-proxy"
+```
+
+Copy OllamaMonitrius.Proxy.exe from publish-proxy into the publish directory alongside OllamaMonitrius.exe. Both executables must remain in the same directory.
 
 This build and publication approach was tested successfully on the developer's Windows x64 system using the original embedded PawnIO modules.
 

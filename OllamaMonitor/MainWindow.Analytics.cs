@@ -1,4 +1,4 @@
-﻿
+
 using System;
 using System.Data;
 using System.IO;
@@ -15,11 +15,10 @@ public partial class MainWindow
 {
     private readonly HttpClient _analyticsHttp = new()
     {
-        BaseAddress = new Uri("http://127.0.0.1:11435"),
         Timeout = TimeSpan.FromSeconds(15)
     };
 
-    private bool _historyBusy;
+    private bool _historyBusy; private bool _exportBusy;
     private bool _analyticsBusy;
     private bool _analyticsInitialized;
 
@@ -75,7 +74,7 @@ public partial class MainWindow
         string endpoint)
     {
         var response = await _analyticsHttp.GetStringAsync(
-            endpoint);
+            (ConnectionContext.Current.ProxyUrl + endpoint));
 
         return JsonDocument.Parse(response);
     }
@@ -126,8 +125,8 @@ public partial class MainWindow
                     ReadLong(item, "output_tokens"),
                     ReadLong(item, "total_tokens"),
                     ReadLong(item, "cached_tokens"),
-                    TableNumber(item, "prompt_speed"),
-                    TableNumber(item, "generation_speed"),
+                    (ReadDouble(item, "prompt_speed") is double ps && double.IsFinite(ps) && ps > 0 ? TableNumber(item, "prompt_speed") : DBNull.Value),
+                    (ReadLong(item, "output_tokens") > 1 && ReadDouble(item, "generation_speed") is double gs && double.IsFinite(gs) && gs > 0 ? TableNumber(item, "generation_speed") : DBNull.Value),
                     (ReadDouble(item, "ttft_seconds") is double ttft ? (object)Math.Round(ttft * 1000, 2) : DBNull.Value), TableNumber(item, "elapsed_seconds"),
                     ReadString(item, "endpoint")
                 );
@@ -198,7 +197,7 @@ public partial class MainWindow
                 Metric(a, "avg_generation_speed", "tok/s");
 
             AnalyticsPrompt.Text =
-                Metric(a, "avg_prompt_speed", "tok/s");
+                Metric(a, "avg_prompt_speed_uncached", "tok/s"); AnalyticsPrompt.ToolTip = $"Cached prompt speed: {Metric(a, "avg_prompt_speed_cached", "tok/s")}";
 
             double seconds =
                 ReadDouble(a, "request_seconds") ?? 0;
@@ -215,7 +214,7 @@ public partial class MainWindow
 
             TtftSummary.Text = $"Average: {Metric(a, "avg_ttft_ms", "ms")} | Min: {Metric(a, "min_ttft_ms", "ms")} | Max: {Metric(a, "max_ttft_ms", "ms")} | Samples: {ReadLong(a, "ttft_samples"):N0}"; GenerationSummary.Text =
                 $"Min: {Metric(a, "min_generation_speed", "tok/s")} | " +
-                $"Max: {Metric(a, "max_generation_speed", "tok/s")}";
+                $"Max: {Metric(a, "max_generation_speed", "tok/s")} | Samples: {ReadLong(a, "generation_speed_samples"):N0} | End-to-end: {Metric(a, "avg_end_to_end_speed", "tok/s")} | Cached prompt: {Metric(a, "avg_prompt_speed_cached", "tok/s")}";
 
             TemperatureSummary.Text =
                 $"Average: {Metric(h, "avg_gpu_temperature", "°C")} | " +
@@ -252,7 +251,7 @@ public partial class MainWindow
 
     private async Task ExportHistoryAsync()
     {
-        if (_closing)
+        if (_closing || _connectionChanging || _exportBusy)
             return;
 
         var dialog = new SaveFileDialog
@@ -267,14 +266,14 @@ public partial class MainWindow
         if (dialog.ShowDialog(this) != true)
             return;
 
-        ExportCsv.IsEnabled = false;
+        if (_connectionChanging) return; _exportBusy = true; ExportCsv.IsEnabled = false;
 
         try
         {
             int hours = SelectedHours(HistoryPeriod);
 
             var data = await _analyticsHttp.GetByteArrayAsync(
-                $"/monitor/export?hours={hours}");
+                $"{ConnectionContext.Current.ProxyUrl}/monitor/export?hours={hours}");
 
             await File.WriteAllBytesAsync(
                 dialog.FileName, data);
@@ -295,7 +294,7 @@ public partial class MainWindow
         }
         finally
         {
-            if (!_closing)
+            _exportBusy = false; if (!_closing)
                 ExportCsv.IsEnabled = true;
         }
     }
@@ -347,10 +346,3 @@ public partial class MainWindow
             : "N/A";
     }
 }
-
-
-
-
-
-
-
